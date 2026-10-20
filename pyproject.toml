@@ -47,6 +47,9 @@ opensearch2 = [
   "opensearch-dsl>=2.0.0,<3.0.0",
   "opensearch-py>=2.0.0,<3.0.0",
 ]
+opensearch3 = [
+  "opensearch-py>=3.0.0,<4.0.0",
+]
 tests = [
   "invenio-app>=3.0.0,<4.0.0",
   "invenio-db[postgresql,versioning]>=2.2.0,<3.0.0",

@@ -6,9 +6,9 @@
 """Invenio module for information retrieval."""
 
 import json
-import os
 import warnings
 from importlib.resources import files
+from pathlib import Path
 
 import dictdiffer
 from invenio_base.utils import entry_points
@@ -26,7 +26,7 @@ from .utils import (
 )
 
 
-class _SearchState(object):
+class _SearchState:
     """Store connection to elastic client and registered indexes."""
 
     def __init__(
@@ -112,9 +112,9 @@ class _SearchState(object):
         search_major_version = search.VERSION[0]
 
         if SEARCH_DISTRIBUTION == ES:
-            subfolder = "v{}".format(search_major_version)
+            subfolder = f"v{search_major_version}"
         elif SEARCH_DISTRIBUTION == OS:
-            subfolder = "os-v{}".format(search_major_version)
+            subfolder = f"os-v{search_major_version}"
 
             # Make sure that the OpenSearch mappings are in the folder.
             # The fallback can be removed after transition to OpenSearch.
@@ -123,11 +123,9 @@ class _SearchState(object):
                 subfolder = "os-v2"
         else:
             # should never happen
-            raise RuntimeError(
-                "Unknown search distribution {}".format(SEARCH_DISTRIBUTION)
-            )
+            raise RuntimeError(f"Unknown search distribution {SEARCH_DISTRIBUTION}")
 
-        return "{}.{}".format(module, subfolder)
+        return f"{module}.{subfolder}"
 
     def register_mappings(self, alias, package_name):
         """Register mappings from a package under given alias.
@@ -136,35 +134,39 @@ class _SearchState(object):
         :param package_name: The package name.
         """
         package_name = self._get_mappings_module(package_name)
+        package = files(package_name)
 
         def _walk_dir(aliases, *parts):
             root_name = build_index_from_parts(*parts)
-            resource_name = os.path.join(*parts)
+            resource_name = Path(*parts)
 
-            data = aliases.get(root_name, {})
-            for filename in os.listdir(files(package_name) / resource_name):
-                file_path = os.path.join(resource_name, filename)
+            data = aliases.setdefault(root_name, {})
+            latest_mapping = ""
+            mappings = {}
 
-                if (files(package_name) / file_path).is_dir():
-                    _walk_dir(data, *(parts + (filename,)))
+            for filename in (package / resource_name).iterdir():
+                file_path = resource_name / filename
+
+                if (package / file_path).is_dir():
+                    _walk_dir(data, *(parts + (filename.stem,)))
                     continue
 
-                filename_root, ext = os.path.splitext(filename)
-                if ext not in {
-                    ".json",
-                }:
+                if filename.suffix != ".json":
                     continue
 
-                index_name = build_index_from_parts(*(parts + (filename_root,)))
+                index_name = build_index_from_parts(*(parts + (filename.stem,)))
 
-                assert index_name not in data, "Duplicate index"
+                if index_name in data:
+                    raise RuntimeError(f"Duplicate index: {index_name}")
 
-                filename = os.path.join(files(package_name), resource_name, filename)
+                filename = package / resource_name / filename
+                mappings[index_name] = filename
 
-                data[index_name] = filename
-                self.mappings[index_name] = filename
+                latest_mapping = max(latest_mapping, index_name)
 
-            aliases[root_name] = data
+            if latest_mapping:
+                data[latest_mapping] = mappings[latest_mapping]
+                self.mappings[latest_mapping] = mappings[latest_mapping]
 
         # Start the recursion here:
         _walk_dir(self.aliases, alias)
@@ -174,28 +176,41 @@ class _SearchState(object):
 
         :param module: The templates module.
         """
-        module = self._get_mappings_module(module)
+        module = files(self._get_mappings_module(module))
         result = {}
 
         def _walk_dir(*parts):
-            parts = parts or tuple()
-            resource_name = os.path.join(*parts) if parts else ""
-            for filename in os.listdir(files(module) / resource_name):
-                file_path = os.path.join(resource_name, filename)
+            parts = parts or ()
+            resource_name = Path(*parts)
 
-                if (files(module) / file_path).is_dir():
-                    _walk_dir(*(parts + (filename,)))
+            last_mapping = ""
+            mappings = {}
+
+            for filename in (module / resource_name).iterdir():
+                file_path = resource_name / filename
+
+                if (module / file_path).is_dir():
+                    _walk_dir(*(parts + (filename.stem,)))
                     continue
 
-                filename_root, ext = os.path.splitext(filename)
-                if ext not in {
-                    ".json",
-                }:
+                if filename.suffix != ".json":
                     continue
 
-                template_name = build_index_from_parts(*(parts + (filename_root,)))
-                filename = os.path.join(files(module), resource_name, filename)
-                result[template_name] = filename
+                template_name = build_index_from_parts(*(parts + (filename.stem,)))
+                filename = module / resource_name / filename
+
+                mappings[template_name] = filename
+                last_mapping = max(last_mapping, template_name)
+
+            if "0.0" in last_mapping:
+                # normally the template names contains versions in the form
+                # v1.0.0, v2.0.0 etc
+                result[last_mapping] = mappings[last_mapping]
+            elif last_mapping:
+                # but sometimes they don't contain version like in
+                # component_templates and then everything should be used not
+                # only the latest mapping
+                result.update(mappings)
 
         # Start the recursion here:
         _walk_dir()
@@ -211,14 +226,7 @@ class _SearchState(object):
         client_config = self.app.config.get("SEARCH_CLIENT_CONFIG") or {}
 
         hosts = self.app.config.get("SEARCH_HOSTS")
-        elastic_hosts = self.app.config.get("SEARCH_ELASTIC_HOSTS")
-        if hosts is None and elastic_hosts is not None:
-            warnings.warn(
-                "The variable SEARCH_ELASTIC_HOSTS will be replaced by SEARCH_HOSTS",
-                DeprecationWarning,
-            )
-
-        client_config.setdefault("hosts", hosts or elastic_hosts)
+        client_config.setdefault("hosts", hosts)
         return SearchEngine(**client_config)
 
     @property
@@ -273,8 +281,7 @@ class _SearchState(object):
     def _get_indices(self, tree_or_filename):
         for name, value in tree_or_filename.items():
             if isinstance(value, dict):
-                for result in self._get_indices(value):
-                    yield result
+                yield from self._get_indices(value)
             else:
                 yield name
 
@@ -292,36 +299,35 @@ class _SearchState(object):
         mapping_path = mapping_path or self.mappings[index]
 
         final_alias = None
+        index_result = None
         alias_result = None
+
         # To prevent index init --force from creating a suffixed
         # index if the current instance is running without suffixes
         # make sure there is no index with the same name as the
         # alias name (i.e. the index name without the suffix).
-        with open(mapping_path, "r") as body:
-            final_index = build_index_name(
-                index, prefix=prefix, suffix=suffix, app=self.app
+        final_index = build_index_name(
+            index, prefix=prefix, suffix=suffix, app=self.app
+        )
+
+        if create_write_alias:
+            final_alias = build_alias_name(index, prefix=prefix, app=self.app)
+
+        if not dry_run:
+            body = mapping_path.read_text()
+            index_result = self.client.indices.create(
+                index=final_index,
+                body=json.loads(body),
+                ignore=ignore,
             )
-            if create_write_alias:
-                final_alias = build_alias_name(index, prefix=prefix, app=self.app)
-            index_result = (
-                self.client.indices.create(
-                    index=final_index,
-                    body=json.load(body),
-                    ignore=ignore,
-                )
-                if not dry_run
-                else None
+
+        if create_write_alias and not dry_run:
+            alias_result = self.client.indices.put_alias(
+                index=final_index,
+                name=final_alias,
+                ignore=ignore,
             )
-            if create_write_alias:
-                alias_result = (
-                    self.client.indices.put_alias(
-                        index=final_index,
-                        name=final_alias,
-                        ignore=ignore,
-                    )
-                    if not dry_run
-                    else None
-                )
+
         return (final_index, index_result), (final_alias, alias_result)
 
     def create(self, ignore=None, ignore_existing=False, index_list=None):
@@ -335,10 +341,9 @@ class _SearchState(object):
             ignore.append(400)
 
         def ensure_not_exists(name):
-            if not ignore_existing and self.client.indices.exists(name):
-                raise IndexAlreadyExistsError(
-                    'index/alias with name "{}" already exists'.format(name)
-                )
+            if not ignore_existing and self.client.indices.exists(index=name):
+                msg = f'index/alias with name "{name}" already exists'
+                raise IndexAlreadyExistsError(msg)
 
         def _build(tree_or_filename, alias=None):
             """Build a list of index/alias actions to perform."""
@@ -356,17 +361,19 @@ class _SearchState(object):
                     if alias_result[0]:
                         ensure_not_exists(alias_result[0])
                         actions.append(
-                            dict(
-                                type="create_index", index=name, create_write_alias=True
-                            )
+                            {
+                                "type": "create_index",
+                                "index": name,
+                                "create_write_alias": True,
+                            }
                         )
                     else:
                         actions.append(
-                            dict(
-                                type="create_index",
-                                index=name,
-                                create_write_alias=False,
-                            )
+                            {
+                                "type": "create_index",
+                                "index": name,
+                                "create_write_alias": False,
+                            }
                         )
             if alias:
                 alias_indices = self._get_indices(tree_or_filename)
@@ -377,7 +384,11 @@ class _SearchState(object):
                     alias_name = build_alias_name(alias, app=self.app)
                     ensure_not_exists(alias_name)
                     actions.append(
-                        dict(type="create_alias", index=alias_indices, alias=alias_name)
+                        {
+                            "type": "create_alias",
+                            "index": alias_indices,
+                            "alias": alias_name,
+                        }
                     )
 
         _build(self.active_aliases)
@@ -389,7 +400,9 @@ class _SearchState(object):
                     create_write_alias=action.get("create_write_alias", True),
                     ignore=ignore,
                 )
+
                 yield index_result
+
                 if alias_result[0]:
                     yield alias_result
             elif action["type"] == "create_alias":
@@ -408,11 +421,12 @@ class _SearchState(object):
         index_alias_name = build_alias_name(index)
 
         # get api returns only dicts
-        index_dict = self.client.indices.get(index_alias_name)
+        index_dict = self.client.indices.get(index=index_alias_name)
         index_keys = list(index_dict.keys())
 
-        # make sure only one index exists
-        assert len(index_keys) == 1
+        if len(index_keys) > 1:
+            msg = f"Index: {index} has more than one indices"
+            raise RuntimeError(msg)
 
         full_index_name = index_keys[0]
 
@@ -421,22 +435,23 @@ class _SearchState(object):
         # need to initialise Index class to use the .put_mapping API wrapper method
         index_ = dsl.Index(full_index_name, using=self.client)
 
-        with open(mapping_path, "r") as body:
-            mapping = json.load(body)["mappings"]
-            changes = list(dictdiffer.diff(old_mapping, mapping))
+        body = mapping_path.read_text()
+        mapping = json.loads(body)["mappings"]
+        changes = list(dictdiffer.diff(old_mapping, mapping))
 
-            # allow only additions to mappings (backwards compatibility is kept)
-            if not check or all([change[0] == "add" for change in changes]):
-                # raises 400 if the mapping cannot be updated
-                # (f.e. type changes or index needs to be closed)
-                index_.put_mapping(using=self.client, body=mapping)
-            else:
-                non_add_changes = [change for change in changes if change[0] != "add"]
-                raise NotAllowedMappingUpdate(
-                    "Only additions are allowed when updating mappings to keep backwards compatibility. "
-                    f"This mapping has {len(non_add_changes)} non addition changes.\n\n"
-                    f"Full list of changes: {changes}"
-                )
+        # allow only additions to mappings (backwards compatibility is kept)
+        if not check or all(change[0] == "add" for change in changes):
+            # raises 400 if the mapping cannot be updated
+            # (f.e. type changes or index needs to be closed)
+            index_.put_mapping(using=self.client, body=mapping)
+        else:
+            non_add_changes = [change for change in changes if change[0] != "add"]
+            msg = (
+                "Only additions are allowed when updating mappings to keep backwards compatibility. "
+                f"This mapping has {len(non_add_changes)} non addition changes.\n\n"
+                f"Full list of changes: {changes}"
+            )
+            raise NotAllowedMappingUpdate(msg)
 
     def _replace_prefix(self, template_path, body, enforce_prefix):
         """Replace index prefix in template request body."""
@@ -444,7 +459,10 @@ class _SearchState(object):
 
         prefix = self.app.config["SEARCH_INDEX_PREFIX"] or ""
         if prefix:
-            message = f"You are using the prefix `{prefix}`, but the template `{template_path}` does not contain the pattern `{pattern}`."
+            message = (
+                f"You are using the prefix `{prefix}`, but the template `{template_path}`"
+                f" does not contain the pattern `{pattern}`."
+            )
             if enforce_prefix:
                 assert pattern in body, message
             else:
@@ -461,17 +479,18 @@ class _SearchState(object):
         fail if the template does not use the prefix
         """
         ignore = ignore or []
-        with open(template_file, "r") as fp:
-            body = fp.read()
-            replaced_body = self._replace_prefix(template_file, body, enforce_prefix)
-            template_name = build_alias_name(template_name, app=self.app)
-            return template_file, put_function(
-                name=template_name,
-                body=json.loads(replaced_body),
-                ignore=ignore,
-            )
 
-    def put_templates(self, ignore=None):
+        body = template_file.read_text()
+        replaced_body = self._replace_prefix(template_file, body, enforce_prefix)
+        template_name = build_alias_name(template_name, app=self.app)
+
+        return template_file, put_function(
+            name=template_name,
+            body=json.loads(replaced_body),
+            ignore=ignore,
+        )
+
+    def put_templates(self, ignore=None, **kwargs):
         """Yield tuple with registered template and response from client."""
         for template in self.templates:
             yield self._put_template(
@@ -481,7 +500,7 @@ class _SearchState(object):
                 ignore,
             )
 
-    def put_component_templates(self, ignore=None):
+    def put_component_templates(self, ignore=None, **kwargs):
         for template in self.component_templates:
             yield self._put_template(
                 template,
@@ -491,7 +510,7 @@ class _SearchState(object):
                 enforce_prefix=False,
             )
 
-    def put_index_templates(self, ignore=None):
+    def put_index_templates(self, ignore=None, **kwargs):
         for template in self.index_templates:
             yield self._put_template(
                 template,
@@ -509,22 +528,25 @@ class _SearchState(object):
             # Iterate over aliases:
             for name, value in tree_or_filename.items():
                 if isinstance(value, dict):
-                    for result in _delete(value, alias=name):
-                        yield result
+                    yield from _delete(value, alias=name)
                 else:
                     if index_list and name not in index_list:
                         continue
+
                     # Resolve values to suffixed (or not) indices
                     prefixed_index = build_alias_name(name, app=self.app)
                     lookup_response = self.client.indices.get_alias(
                         index=prefixed_index, ignore=[404]
                     )
+
                     if "error" in lookup_response:
                         indices_to_delete = []
                     else:
                         indices_to_delete = list(lookup_response.keys())
+
                     if len(indices_to_delete) == 0:
                         pass
+
                     elif len(indices_to_delete) == 1:
                         yield (
                             name,
@@ -534,18 +556,13 @@ class _SearchState(object):
                             ),
                         )
                     else:
-                        warnings.warn(
-                            (
-                                "Multiple indices found during deletion of "
-                                "{name}: {indices}. Deletion was skipped for them."
-                            ).format(name=name, indices=indices_to_delete)
-                        )
+                        msg = f"Multiple indices found during deletion of {name}: {indices_to_delete}. Deletion was skipped for them."
+                        warnings.warn(msg)
 
-        for result in _delete(self.active_aliases):
-            yield result
+        yield from _delete(self.active_aliases)
 
 
-class InvenioSearch(object):
+class InvenioSearch:
     """Invenio-Search extension."""
 
     def __init__(self, app=None, **kwargs):

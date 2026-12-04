@@ -10,3 +10,7 @@ class IndexAlreadyExistsError(Exception):
 
 class NotAllowedMappingUpdate(Exception):
     """Raised when attempted mapping update is not allowed."""
+
+
+class UnknownSearchBackendError(LookupError):
+    """Raised when ``SEARCH_BACKEND`` names a backend that is not registered."""

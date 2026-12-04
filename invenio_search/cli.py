@@ -12,7 +12,6 @@ from functools import wraps
 import click
 from flask.cli import with_appcontext
 
-from .engine import SEARCH_DISTRIBUTION, search
 from .proxies import current_search, current_search_client
 
 
@@ -28,7 +27,8 @@ def search_version_check(f):
     @wraps(f)
     def inner(*args, **kwargs):
         # NOTE: here we want to compare the *actual* versions of the library and search
-        distribution_of_client = SEARCH_DISTRIBUTION.lower()
+        backend = current_search.backend
+        distribution_of_client = backend.distribution
         distribution_of_cluster = current_search.cluster_distribution
 
         if distribution_of_client != distribution_of_cluster:
@@ -37,21 +37,11 @@ def search_version_check(f):
                 f"{distribution_of_client} support, but the cluster runs {distribution_of_cluster}."
             )
 
-        major_version_of_client = search.VERSION[0]
-        major_version_of_cluster = current_search.cluster_version[0]
+        major_version_of_client = backend.version[0]
+        version_of_cluster = current_search.cluster_version
+        major_version_of_cluster = version_of_cluster[0]
 
-        is_opensearch_v2_client = (
-            distribution_of_client == "opensearch" and major_version_of_client == 2
-        )
-        is_compatible = (
-            (major_version_of_cluster == major_version_of_client)
-            or
-            # OpenSearch v2.x client is compatible with both v2.x and v3.x
-            # cluster versions
-            (is_opensearch_v2_client and major_version_of_cluster in (2, 3))
-        )
-
-        if not is_compatible:
+        if not backend.is_compatible(distribution_of_cluster, version_of_cluster):
             raise click.ClickException(
                 f"{distribution_of_client} version mismatch. Invenio was installed with "
                 f"{distribution_of_client} v{major_version_of_client}.x support, but the cluster runs "

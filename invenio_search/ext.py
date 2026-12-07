@@ -254,8 +254,7 @@ class _SearchState(object):
     def _get_indices(self, tree_or_filename):
         for name, value in tree_or_filename.items():
             if isinstance(value, dict):
-                for result in self._get_indices(value):
-                    yield result
+                yield from self._get_indices(value)
             else:
                 yield name
 

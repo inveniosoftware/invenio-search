@@ -174,7 +174,7 @@ class _SearchState:
         result = {}
 
         def _walk_dir(*parts):
-            parts = parts or tuple()
+            parts = parts or ()
             resource_name = os.path.join(*parts) if parts else ""
             for filename in os.listdir(files(module) / resource_name):
                 file_path = os.path.join(resource_name, filename)
@@ -359,7 +359,11 @@ class _SearchState:
                     alias_name = build_alias_name(alias, app=self.app)
                     ensure_not_exists(alias_name)
                     actions.append(
-                        dict(type="create_alias", index=alias_indices, alias=alias_name)
+                        {
+                            "type": "create_alias",
+                            "index": alias_indices,
+                            "alias": alias_name,
+                        }
                     )
 
         _build(self.active_aliases)
@@ -408,7 +412,7 @@ class _SearchState:
             changes = list(dictdiffer.diff(old_mapping, mapping))
 
             # allow only additions to mappings (backwards compatibility is kept)
-            if not check or all([change[0] == "add" for change in changes]):
+            if not check or all(change[0] == "add" for change in changes):
                 # raises 400 if the mapping cannot be updated
                 # (f.e. type changes or index needs to be closed)
                 index_.put_mapping(using=self.client, body=mapping)

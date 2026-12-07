@@ -336,17 +336,19 @@ class _SearchState(object):
                     if alias_result[0]:
                         ensure_not_exists(alias_result[0])
                         actions.append(
-                            dict(
-                                type="create_index", index=name, create_write_alias=True
-                            )
+                            {
+                                "type": "create_index",
+                                "index": name,
+                                "create_write_alias": True,
+                            }
                         )
                     else:
                         actions.append(
-                            dict(
-                                type="create_index",
-                                index=name,
-                                create_write_alias=False,
-                            )
+                            {
+                                "type": "create_index",
+                                "index": name,
+                                "create_write_alias": False,
+                            }
                         )
             if alias:
                 alias_indices = self._get_indices(tree_or_filename)
@@ -489,8 +491,7 @@ class _SearchState(object):
             # Iterate over aliases:
             for name, value in tree_or_filename.items():
                 if isinstance(value, dict):
-                    for result in _delete(value, alias=name):
-                        yield result
+                    yield from _delete(value, alias=name)
                 else:
                     if index_list and name not in index_list:
                         continue
@@ -515,17 +516,14 @@ class _SearchState(object):
                         )
                     else:
                         warnings.warn(
-                            (
-                                "Multiple indices found during deletion of "
-                                "{name}: {indices}. Deletion was skipped for them."
-                            ).format(name=name, indices=indices_to_delete)
+                            "Multiple indices found during deletion of "
+                            f"{name}: {indices_to_delete}. Deletion was skipped for them."
                         )
 
-        for result in _delete(self.active_aliases):
-            yield result
+        yield from _delete(self.active_aliases)
 
 
-class InvenioSearch(object):
+class InvenioSearch:
     """Invenio-Search extension."""
 
     def __init__(self, app=None, **kwargs):

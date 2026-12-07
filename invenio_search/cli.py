@@ -109,7 +109,9 @@ def init(force):
 
         click.secho(action["title"] + "...", fg="green", bold=True, file=sys.stderr)
         with click.progressbar(
-            action["function"](ignore=[400] if force else None),
+            action["function"](
+                ignore=[400] if force else None
+            ),  # ty: ignore[not-callable]
             length=len(action["items"]),
         ) as bar:
             for name, response in bar:

@@ -205,7 +205,7 @@ class PrefixedSearchMixin:
         to copy over the search object. We override the method so we can
         copy the `_original_index` attribute.
         """
-        s = super()._clone()
+        s = super()._clone()  # ty: ignore[missing-attribute]
         s._original_index = self._original_index
         return s
 

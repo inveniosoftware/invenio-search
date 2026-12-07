@@ -12,6 +12,7 @@ from functools import wraps
 import click
 from flask.cli import with_appcontext
 
+from .engine import SEARCH_DISTRIBUTION, search  # noqa: F401 -- backwards compat
 from .proxies import current_search, current_search_client
 
 

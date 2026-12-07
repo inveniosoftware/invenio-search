@@ -152,6 +152,22 @@ def test_resolve_entry_point_not_a_backend(installed_backends):
         resolve_backend("other")
 
 
+@pytest.mark.parametrize(
+    "module,names",
+    [
+        (
+            "invenio_search.ext",
+            ["ES", "OS", "SEARCH_DISTRIBUTION", "SearchEngine", "search"],
+        ),
+        ("invenio_search.cli", ["SEARCH_DISTRIBUTION", "search"]),
+    ],
+)
+def test_backwards_compatible_imports(module, names):
+    mod = __import__(module, fromlist=names)
+    for name in names:
+        assert hasattr(mod, name), f"{module}.{name}"
+
+
 def test_dummy_backend_client(dummy_app):
     state = dummy_app.extensions["invenio-search"]
     assert isinstance(state.backend, DummyBackend)

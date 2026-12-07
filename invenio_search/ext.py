@@ -18,7 +18,14 @@ from . import config
 from .backends import resolve_backend
 from .backends.base import SearchBackend
 from .cli import index as index_cmd
-from .engine import dsl
+from .engine import (  # noqa: F401 -- kept so existing imports and patches resolve
+    ES,
+    OS,
+    SEARCH_DISTRIBUTION,
+    SearchEngine,
+    dsl,
+    search,
+)
 from .errors import IndexAlreadyExistsError, NotAllowedMappingUpdate
 from .utils import (
     build_alias_name,

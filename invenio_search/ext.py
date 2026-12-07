@@ -35,7 +35,7 @@ from .utils import (
 )
 
 
-class _SearchState(object):
+class _SearchState:
     """Store connection to elastic client and registered indexes."""
 
     def __init__(
@@ -317,7 +317,7 @@ class _SearchState(object):
         def ensure_not_exists(name):
             if not ignore_existing and self.client.indices.exists(name):
                 raise IndexAlreadyExistsError(
-                    'index/alias with name "{}" already exists'.format(name)
+                    f'index/alias with name "{name}" already exists'
                 )
 
         def _build(tree_or_filename, alias=None):

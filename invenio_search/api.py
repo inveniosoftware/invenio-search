@@ -13,7 +13,7 @@ from .proxies import current_search_client
 from .utils import build_alias_name
 
 
-class DefaultFilter(object):
+class DefaultFilter:
     """Shortcut for defining default filters with query parser."""
 
     def __init__(self, query=None, query_parser=None):
@@ -167,8 +167,6 @@ class BaseRecordsSearch(dsl.Search):
 class PrefixedIndexList(list):
     """Custom list type for avoiding double prefixing."""
 
-    pass
-
 
 class PrefixedSearchMixin:
     """Mixing to use index prefixing."""
@@ -226,7 +224,7 @@ class BaseRecordsSearchV2(dsl.Search):
         if min_score:
             kwargs["extra"].update(min_score=min_score)
 
-        super(BaseRecordsSearchV2, self).__init__(**kwargs)
+        super().__init__(**kwargs)
 
         if default_filter:
             # NOTE: https://github.com/elastic/elasticsearch/issues/21844

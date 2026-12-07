@@ -3,13 +3,20 @@
 
 """Search backend selection tests."""
 
+from importlib.metadata import EntryPoint
+
 import pytest
 from click.testing import CliRunner
 from flask import Flask
 from flask.cli import ScriptInfo
 
 from invenio_search import InvenioSearch
-from invenio_search.backends import OpenSearchBackend, SearchBackend, resolve_backend
+from invenio_search.backends import (
+    BACKENDS_ENTRY_POINT_GROUP,
+    OpenSearchBackend,
+    SearchBackend,
+    resolve_backend,
+)
 from invenio_search.cli import index as cmd
 from invenio_search.errors import UnknownSearchBackendError
 
@@ -81,11 +88,68 @@ def test_default_backend():
     assert isinstance(ext.backend, OpenSearchBackend)
 
 
+def _ep(name, value):
+    """Build an entry point in the backends group."""
+    return EntryPoint(name=name, value=value, group=BACKENDS_ENTRY_POINT_GROUP)
+
+
+@pytest.fixture()
+def installed_backends(monkeypatch):
+    """Replace the installed ``invenio_search.backends`` entry points."""
+
+    def install(*eps):
+        monkeypatch.setattr(
+            "invenio_search.backends.entry_points", lambda group: list(eps)
+        )
+
+    return install
+
+
 def test_resolve_backend():
     assert resolve_backend("opensearch") is OpenSearchBackend
     assert resolve_backend(DummyBackend) is DummyBackend
     with pytest.raises(UnknownSearchBackendError):
         resolve_backend("no-such-backend")
+
+
+def test_resolve_backend_rejects_non_backend_class():
+    with pytest.raises(TypeError):
+        resolve_backend(dict)
+
+
+def test_builtin_backend_cannot_be_replaced(installed_backends):
+    installed_backends(
+        _ep("opensearch", "invenio_search.errors:NotAllowedMappingUpdate")
+    )
+    assert resolve_backend("opensearch") is OpenSearchBackend
+
+
+def test_resolve_entry_point_backend(installed_backends):
+    installed_backends(
+        _ep("other", "invenio_search.backends.opensearch:OpenSearchBackend")
+    )
+    assert resolve_backend("other") is OpenSearchBackend
+
+
+def test_resolve_entry_point_backend_registered_twice(installed_backends):
+    installed_backends(
+        _ep("other", "invenio_search.backends.opensearch:OpenSearchBackend"),
+        _ep("other", "invenio_search.backends.base:SearchBackend"),
+    )
+    with pytest.raises(UnknownSearchBackendError, match="more than once"):
+        resolve_backend("other")
+
+
+def test_resolve_entry_point_backend_listed_twice(installed_backends):
+    ep = _ep("other", "invenio_search.backends.opensearch:OpenSearchBackend")
+    installed_backends(ep, ep)
+    assert resolve_backend("other") is OpenSearchBackend
+
+
+def test_resolve_entry_point_not_a_backend(installed_backends):
+    installed_backends(_ep("other", "invenio_search.errors:NotAllowedMappingUpdate"))
+    with pytest.raises(TypeError):
+        resolve_backend("other")
 
 
 def test_dummy_backend_client(dummy_app):

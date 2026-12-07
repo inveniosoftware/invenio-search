@@ -34,9 +34,6 @@ invenio_search = "invenio_search:InvenioSearch"
 [project.entry-points."invenio_base.apps"]
 invenio_search = "invenio_search:InvenioSearch"
 
-[project.entry-points."invenio_search.backends"]
-opensearch = "invenio_search.backends.opensearch:OpenSearchBackend"
-
 [project.optional-dependencies]
 elasticsearch7 = [
   "elasticsearch-dsl>=7.0.0,<8.0.0",

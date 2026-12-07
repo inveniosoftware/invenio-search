@@ -29,7 +29,9 @@ Other packages can provide alternative backends, which are selected with:
 
 A backend is a subclass of
 :py:class:`~invenio_search.backends.base.SearchBackend`, registered in the
-``invenio_search.backends`` entry point group:
+``invenio_search.backends`` entry point group under a name of its own. The
+built-in name ``opensearch`` is reserved and cannot be replaced, and a name
+registered by more than one package is rejected:
 
 .. code-block:: toml
 

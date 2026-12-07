@@ -33,13 +33,6 @@ class SearchBackend:
     name: ClassVar[str] = ""
     """Name used in the ``SEARCH_BACKEND`` configuration variable."""
 
-    capabilities: ClassVar[frozenset[str]] = frozenset()
-    """Optional features the backend supports.
-
-    Known values: ``templates``, ``component_templates``,
-    ``index_templates``, ``scroll``, ``pit``.
-    """
-
     def __init__(self, app: Flask) -> None:
         """Bind the backend to a Flask application."""
         self.app = app

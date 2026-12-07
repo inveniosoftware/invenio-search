@@ -24,9 +24,6 @@ class OpenSearchBackend(SearchBackend):
     """
 
     name = "opensearch"
-    capabilities = frozenset(
-        {"templates", "component_templates", "index_templates", "scroll", "pit"}
-    )
 
     @property
     def distribution(self) -> str:
@@ -58,25 +55,21 @@ class OpenSearchBackend(SearchBackend):
         """Return ``v<N>`` for Elasticsearch and ``os-v<N>`` for OpenSearch."""
         major = engine.search.VERSION[0]
         if engine.SEARCH_DISTRIBUTION == engine.ES:
-            return "v{}".format(major)
+            return f"v{major}"
         if engine.SEARCH_DISTRIBUTION == engine.OS:
-            subfolder = "os-v{}".format(major)
+            subfolder = f"os-v{major}"
             # Make sure that the OpenSearch mappings are in the folder.
             # The fallback can be removed after transition to OpenSearch.
             if not (files(module) / subfolder).is_dir():
                 warnings.warn(
-                    "OpenSearch v{version} mappings files not found, falling back "
-                    "to Elasticsearch v7 mappings for module {module}. Please add "
-                    "the missing OpenSearch os-v{version} mappings.".format(
-                        module=module, version=major
-                    )
+                    f"OpenSearch v{major} mappings files not found, falling back "
+                    f"to Elasticsearch v7 mappings for module {module}. Please add "
+                    f"the missing OpenSearch os-v{major} mappings."
                 )
                 return "v7"
             return subfolder
         # should never happen
-        raise RuntimeError(
-            "Unknown search distribution {}".format(engine.SEARCH_DISTRIBUTION)
-        )
+        raise RuntimeError(f"Unknown search distribution {engine.SEARCH_DISTRIBUTION}")
 
     def is_compatible(
         self, cluster_distribution: str, cluster_version: Sequence[int]

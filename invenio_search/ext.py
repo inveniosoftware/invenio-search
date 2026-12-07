@@ -16,6 +16,7 @@ from werkzeug.utils import cached_property
 
 from . import config
 from .backends import resolve_backend
+from .backends.base import SearchBackend
 from .cli import index as index_cmd
 from .engine import dsl
 from .errors import IndexAlreadyExistsError, NotAllowedMappingUpdate
@@ -102,7 +103,7 @@ class _SearchState(object):
         return self._collect_templates(self.entry_point_group_index_templates)
 
     @cached_property
-    def backend(self):
+    def backend(self) -> SearchBackend:
         """Search backend selected by ``SEARCH_BACKEND``."""
         backend_cls = resolve_backend(
             self.app.config.get("SEARCH_BACKEND", "opensearch")
@@ -116,7 +117,7 @@ class _SearchState(object):
 
         :param module: the module/package name.
         """
-        return "{}.{}".format(module, self.backend.mappings_subfolder(module))
+        return f"{module}.{self.backend.mappings_subfolder(module)}"
 
     def register_mappings(self, alias, package_name):
         """Register mappings from a package under given alias.

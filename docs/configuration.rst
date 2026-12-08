@@ -20,6 +20,28 @@ Alternatively, it relies on its OpenSearch counterparts:
 - `opensearch-py <https://pypi.org/project/opensearch-py/>`_
 - `opensearch-dsl <https://pypi.org/project/opensearch-dsl/>`_
 
+Backend
+-------
+By default Invenio-Search talks to an OpenSearch or Elasticsearch cluster.
+Other packages can provide alternative backends, which are selected with:
+
+.. autodata:: invenio_search.config.SEARCH_BACKEND
+
+A backend is a subclass of
+:py:class:`~invenio_search.backends.base.SearchBackend`, registered in the
+``invenio_search.backends`` entry point group under a name of its own. The
+built-in name ``opensearch`` is reserved and cannot be replaced, and a name
+registered by more than one package is rejected:
+
+.. code-block:: toml
+
+    [project.entry-points."invenio_search.backends"]
+    mybackend = "my_package.backend:MyBackend"
+
+Its client must implement the parts of the ``opensearchpy.OpenSearch`` API
+that Invenio uses. Queries are still built with the ``dsl`` package exported
+by ``invenio_search.engine``, and the client receives them as JSON.
+
 Hosts
 -----
 The hosts which the search client in Invenio should use are configured

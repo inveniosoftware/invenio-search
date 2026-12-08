@@ -6,6 +6,18 @@
 The documentation for the configuration is in docs/configuration.rst.
 """
 
+SEARCH_BACKEND = "opensearch"
+"""Search backend to use.
+
+Either the name of an entry point in the ``invenio_search.backends`` group or
+a :py:class:`~invenio_search.backends.base.SearchBackend` subclass. The default
+``opensearch`` backend talks to an OpenSearch or Elasticsearch cluster,
+depending on which client library is installed.
+
+Queries are built with the OpenSearch/Elasticsearch DSL regardless of the
+backend; other backends translate them.
+"""
+
 #
 # ELASTIC configuration
 #

@@ -141,7 +141,7 @@ def test_check(app):
     wrong_version = search.VERSION[0] + 1
     with patch(
         "invenio_search.cli.search.VERSION",
-        return_value=(wrong_version, 0, 0),
+        new=(wrong_version, 0, 0),
     ):
         result = runner.invoke(cmd, ["check"], obj=script_info)
         assert result.exit_code > 0

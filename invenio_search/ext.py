@@ -15,8 +15,17 @@ from invenio_base.utils import entry_points
 from werkzeug.utils import cached_property
 
 from . import config
+from .backends import resolve_backend
+from .backends.base import SearchBackend
 from .cli import index as index_cmd
-from .engine import ES, OS, SEARCH_DISTRIBUTION, SearchEngine, dsl, search
+from .engine import (  # noqa: F401 -- kept so existing imports and patches resolve
+    ES,
+    OS,
+    SEARCH_DISTRIBUTION,
+    SearchEngine,
+    dsl,
+    search,
+)
 from .errors import IndexAlreadyExistsError, NotAllowedMappingUpdate
 from .utils import (
     build_alias_name,
@@ -26,7 +35,7 @@ from .utils import (
 )
 
 
-class _SearchState(object):
+class _SearchState:
     """Store connection to elastic client and registered indexes."""
 
     def __init__(
@@ -100,39 +109,22 @@ class _SearchState(object):
         """Generate a dictionary with index template names and file paths."""
         return self._collect_templates(self.entry_point_group_index_templates)
 
-    @staticmethod
-    def _get_mappings_module(module):
+    @cached_property
+    def backend(self) -> SearchBackend:
+        """Search backend selected by ``SEARCH_BACKEND``."""
+        backend_cls = resolve_backend(
+            self.app.config.get("SEARCH_BACKEND", "opensearch")
+        )
+        return backend_cls(self.app)
+
+    def _get_mappings_module(self, module):
         """Resolves the module where to find search mappings/templates.
 
-        Finds the module that contains the search mappings/templates based
-        on the current installed search distribution.
+        The active backend decides which subfolder of ``module`` to use.
 
         :param module: the module/package name.
         """
-        search_major_version = search.VERSION[0]
-        if SEARCH_DISTRIBUTION == ES:
-            subfolder = "v{}".format(search_major_version)
-        elif SEARCH_DISTRIBUTION == OS:
-            subfolder = "os-v{}".format(search_major_version)
-
-            # Make sure that the OpenSearch mappings are in the folder.
-            # The fallback can be removed after transition to OpenSearch.
-            if not (files(module) / subfolder).is_dir():
-                # fallback to ES folder with a warning if `os-vx` is not found
-                subfolder = "v7"
-                warnings.warn(
-                    "OpenSearch v{version} mappings files not found, falling back to Elasticsearch v7 mappings for module {module}. Please add the missing OpenSearch os-v{version} mappings.".format(
-                        module=module,
-                        version=search_major_version,
-                    )
-                )
-        else:
-            # should never happen
-            raise RuntimeError(
-                "Unknown search distribution {}".format(SEARCH_DISTRIBUTION)
-            )
-
-        return "{}.{}".format(module, subfolder)
+        return f"{module}.{self.backend.mappings_subfolder(module)}"
 
     def register_mappings(self, alias, package_name):
         """Register mappings from a package under given alias.
@@ -182,7 +174,7 @@ class _SearchState(object):
         result = {}
 
         def _walk_dir(*parts):
-            parts = parts or tuple()
+            parts = parts or ()
             resource_name = os.path.join(*parts) if parts else ""
             for filename in os.listdir(files(module) / resource_name):
                 file_path = os.path.join(resource_name, filename)
@@ -211,19 +203,8 @@ class _SearchState(object):
             self.register_mappings(ep.name, ep.module)
 
     def _client_builder(self):
-        """Build search engine (ES/OS) client."""
-        client_config = self.app.config.get("SEARCH_CLIENT_CONFIG") or {}
-
-        hosts = self.app.config.get("SEARCH_HOSTS")
-        elastic_hosts = self.app.config.get("SEARCH_ELASTIC_HOSTS")
-        if hosts is None and elastic_hosts is not None:
-            warnings.warn(
-                "The variable SEARCH_ELASTIC_HOSTS will be replaced by SEARCH_HOSTS",
-                DeprecationWarning,
-            )
-
-        client_config.setdefault("hosts", hosts or elastic_hosts)
-        return SearchEngine(**client_config)
+        """Build the client of the active backend."""
+        return self.backend.build_client()
 
     @property
     def client(self):
@@ -248,17 +229,13 @@ class _SearchState(object):
 
     @property
     def cluster_version(self):
-        """Get version of Elasticsearch running on the cluster."""
-        versionstr = self.client.info()["version"]["number"]
-        return [int(x) for x in versionstr.split(".")]
+        """Get version of the search server."""
+        return self.backend.cluster_info(self.client)[1]
 
     @property
     def cluster_distribution(self):
-        """Get the distribution entry (opensearch or elasticsearch) on the cluster."""
-        # OpenSearch provides a "distribution" field containing "opensearch"
-        # Elasticsearch doesn't seem to do that
-        # (checked versions: 7.10.2, 7.11.2, 7.17.5, 8.3.1)
-        return self.client.info()["version"].get("distribution", "elasticsearch")
+        """Get the distribution (e.g. opensearch, elasticsearch) of the server."""
+        return self.backend.cluster_info(self.client)[0]
 
     @property
     def active_aliases(self):
@@ -277,8 +254,7 @@ class _SearchState(object):
     def _get_indices(self, tree_or_filename):
         for name, value in tree_or_filename.items():
             if isinstance(value, dict):
-                for result in self._get_indices(value):
-                    yield result
+                yield from self._get_indices(value)
             else:
                 yield name
 
@@ -341,7 +317,7 @@ class _SearchState(object):
         def ensure_not_exists(name):
             if not ignore_existing and self.client.indices.exists(name):
                 raise IndexAlreadyExistsError(
-                    'index/alias with name "{}" already exists'.format(name)
+                    f'index/alias with name "{name}" already exists'
                 )
 
         def _build(tree_or_filename, alias=None):
@@ -360,17 +336,19 @@ class _SearchState(object):
                     if alias_result[0]:
                         ensure_not_exists(alias_result[0])
                         actions.append(
-                            dict(
-                                type="create_index", index=name, create_write_alias=True
-                            )
+                            {
+                                "type": "create_index",
+                                "index": name,
+                                "create_write_alias": True,
+                            }
                         )
                     else:
                         actions.append(
-                            dict(
-                                type="create_index",
-                                index=name,
-                                create_write_alias=False,
-                            )
+                            {
+                                "type": "create_index",
+                                "index": name,
+                                "create_write_alias": False,
+                            }
                         )
             if alias:
                 alias_indices = self._get_indices(tree_or_filename)
@@ -381,7 +359,11 @@ class _SearchState(object):
                     alias_name = build_alias_name(alias, app=self.app)
                     ensure_not_exists(alias_name)
                     actions.append(
-                        dict(type="create_alias", index=alias_indices, alias=alias_name)
+                        {
+                            "type": "create_alias",
+                            "index": alias_indices,
+                            "alias": alias_name,
+                        }
                     )
 
         _build(self.active_aliases)
@@ -430,7 +412,7 @@ class _SearchState(object):
             changes = list(dictdiffer.diff(old_mapping, mapping))
 
             # allow only additions to mappings (backwards compatibility is kept)
-            if not check or all([change[0] == "add" for change in changes]):
+            if not check or all(change[0] == "add" for change in changes):
                 # raises 400 if the mapping cannot be updated
                 # (f.e. type changes or index needs to be closed)
                 index_.put_mapping(using=self.client, body=mapping)
@@ -513,8 +495,7 @@ class _SearchState(object):
             # Iterate over aliases:
             for name, value in tree_or_filename.items():
                 if isinstance(value, dict):
-                    for result in _delete(value, alias=name):
-                        yield result
+                    yield from _delete(value, alias=name)
                 else:
                     if index_list and name not in index_list:
                         continue
@@ -539,17 +520,14 @@ class _SearchState(object):
                         )
                     else:
                         warnings.warn(
-                            (
-                                "Multiple indices found during deletion of "
-                                "{name}: {indices}. Deletion was skipped for them."
-                            ).format(name=name, indices=indices_to_delete)
+                            "Multiple indices found during deletion of "
+                            f"{name}: {indices_to_delete}. Deletion was skipped for them."
                         )
 
-        for result in _delete(self.active_aliases):
-            yield result
+        yield from _delete(self.active_aliases)
 
 
-class InvenioSearch(object):
+class InvenioSearch:
     """Invenio-Search extension."""
 
     def __init__(self, app=None, **kwargs):

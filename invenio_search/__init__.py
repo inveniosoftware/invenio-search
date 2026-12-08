@@ -416,12 +416,12 @@ __version__ = "3.1.3"
 
 
 __all__ = (
-    "__version__",
     "InvenioSearch",
     "RecordsSearch",
     "RecordsSearchV2",
     "UnPrefixedRecordsSearch",
     "UnPrefixedRecordsSearchV2",
+    "__version__",
     "current_search",
     "current_search_client",
 )

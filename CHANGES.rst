@@ -1,11 +1,20 @@
 ..
     SPDX-FileCopyrightText: 2015-2024 CERN.
-    SPDX-FileCopyrightText: 2024-2025 Graz University of Technology.
+    SPDX-FileCopyrightText: 2024-2026 Graz University of Technology.
     SPDX-FileCopyrightText: 2026 TU Wien.
     SPDX-License-Identifier: MIT
 
 Changes
 =======
+
+Version v3.1.4 (released 2026-12-08)
+
+- build: bump min required Python to 3.11
+- fix: adding postgresql optional dependency
+- fix: added invenio-app as a test dependency
+- chore: required version of pytest-invenio
+- feat: add the new search_index_names
+- chore: make conftest.py pytest-invenio compatible
 
 Version v3.1.3 (released 2026-07-16)
 

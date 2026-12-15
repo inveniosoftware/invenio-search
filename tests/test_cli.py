@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2015-2025 CERN.
-# SPDX-FileCopyrightText: 2022-2025 Graz University of Technology.
+# SPDX-FileCopyrightText: 2022-2026 Graz University of Technology.
 # SPDX-FileCopyrightText: 2022 TU Wien.
 # SPDX-FileCopyrightText: 2026 CESNET z.s.p.o.
 # SPDX-License-Identifier: MIT
@@ -62,29 +62,25 @@ def test_init(app, search_index_names, cleanup_search):
     runner = CliRunner()
     script_info = ScriptInfo(create_app=lambda: app)
 
-    with runner.isolated_filesystem():
-        result = runner.invoke(cmd, ["init", "--force"], obj=script_info)
-        assert result.exit_code == 0
-        assert current_search_client.indices.exists_template(
-            "record-view-{}".format(_get_version())
+    result = runner.invoke(cmd, ["init", "--force"], obj=script_info)
+    assert result.exit_code == 0
+    assert current_search_client.indices.exists_template(
+        "record-view-{}".format(_get_version())
+    )
+    assert (
+        len(
+            current_search_client.cluster.get_component_template()[
+                "component_templates"
+            ]
         )
-        assert (
-            len(
-                current_search_client.cluster.get_component_template()[
-                    "component_templates"
-                ]
-            )
-            == 2
-        )
-        assert current_search_client.cluster.exists_component_template("record_base")
+        == 2
+    )
+    assert current_search_client.cluster.exists_component_template("record_base")
 
-        assert (
-            len(current_search_client.indices.get_index_template()["index_templates"])
-            == 1
-        )
-        assert current_search_client.indices.exists_index_template(
-            "index_template_example"
-        )
+    assert (
+        len(current_search_client.indices.get_index_template()["index_templates"]) == 1
+    )
+    assert current_search_client.indices.exists_index_template("index_template_example")
 
     aliases = current_search_client.indices.get_alias()
     assert 8 == sum(len(idx.get("aliases", {})) for idx in aliases.values())

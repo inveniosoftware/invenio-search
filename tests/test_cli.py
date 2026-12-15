@@ -26,7 +26,7 @@ def _get_version():
     return version.format(search_major_version)
 
 
-def test_init(app, cleanup_search):
+def test_init(app, search_index_names, cleanup_search):
     """Run client initialization."""
     suffix = "-abc"
     invenio_search = app.extensions["invenio-search"]
@@ -57,8 +57,7 @@ def test_init(app, cleanup_search):
 
     current_search_client.indices.delete_alias("_all", "_all", ignore=[400, 404])
     current_search_client.indices.delete("*", expand_wildcards="all")
-    aliases = current_search_client.indices.get_alias()
-    assert 0 == len(aliases)
+    assert 0 == len(search_index_names())
 
     runner = CliRunner()
     script_info = ScriptInfo(create_app=lambda: app)

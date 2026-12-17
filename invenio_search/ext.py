@@ -292,7 +292,6 @@ class _SearchState:
         prefix=None,
         suffix=None,
         create_write_alias=True,
-        ignore=None,
         dry_run=False,
     ):
         """Create index with a write alias."""
@@ -318,32 +317,33 @@ class _SearchState:
             index_result = self.client.indices.create(
                 index=final_index,
                 body=json.loads(body),
-                ignore=ignore,
             )
 
         if create_write_alias and not dry_run:
             alias_result = self.client.indices.put_alias(
                 index=final_index,
                 name=final_alias,
-                ignore=ignore,
             )
 
         return (final_index, index_result), (final_alias, alias_result)
 
-    def create(self, ignore=None, ignore_existing=False, index_list=None):
+    def create(
+        self,
+        index_list=None,
+        idempotent=False,
+        **kwargs,
+    ):
         """Yield tuple with created index name and responses from a client."""
-        ignore = ignore or []
         new_indices = {}
         actions = []
-        if ignore_existing and not ignore:
-            ignore = [400]
-        elif ignore_existing and 400 not in ignore:
-            ignore.append(400)
 
-        def ensure_not_exists(name):
-            if not ignore_existing and self.client.indices.exists(index=name):
-                msg = f'index/alias with name "{name}" already exists'
-                raise IndexAlreadyExistsError(msg)
+        def exists(name):
+            if self.client.indices.exists(index=name):
+                if idempotent:
+                    return True
+                else:
+                    msg = f'index/alias with name "{name}" already exists'
+                    raise IndexAlreadyExistsError(msg)
 
         def _build(tree_or_filename, alias=None):
             """Build a list of index/alias actions to perform."""
@@ -353,13 +353,16 @@ class _SearchState:
                 else:
                     if index_list and name not in index_list:
                         continue
-                    index_result, alias_result = self.create_index(
-                        name, ignore=ignore, dry_run=True
-                    )
-                    ensure_not_exists(index_result[0])
+                    index_result, alias_result = self.create_index(name, dry_run=True)
+
+                    if exists(name):
+                        continue
+
                     new_indices[name] = index_result[0]
                     if alias_result[0]:
-                        ensure_not_exists(alias_result[0])
+                        if exists(alias_result[0]):
+                            continue
+
                         actions.append(
                             {
                                 "type": "create_index",
@@ -382,7 +385,9 @@ class _SearchState:
                 ]
                 if alias_indices:
                     alias_name = build_alias_name(alias, app=self.app)
-                    ensure_not_exists(alias_name)
+                    if exists(alias_name):
+                        return
+
                     actions.append(
                         {
                             "type": "create_alias",
@@ -398,7 +403,6 @@ class _SearchState:
                 index_result, alias_result = self.create_index(
                     action["index"],
                     create_write_alias=action.get("create_write_alias", True),
-                    ignore=ignore,
                 )
 
                 yield index_result
@@ -411,7 +415,6 @@ class _SearchState:
                     self.client.indices.put_alias(
                         index=action["index"],
                         name=action["alias"],
-                        ignore=ignore,
                     ),
                 )
 

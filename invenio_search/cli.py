@@ -81,9 +81,10 @@ def check():
 @index.command()
 @click.option("--force", is_flag=True, default=False)
 @click.option("--ignore-existing", is_flag=True, default=False)
+@click.option("--idempotent", is_flag=True, default=False)
 @with_appcontext
 @search_version_check
-def init(force, ignore_existing):
+def init(force, ignore_existing, idempotent):
     """Initialize registered aliases and mappings."""
     actions = [
         {
@@ -122,6 +123,7 @@ def init(force, ignore_existing):
             action["function"](
                 ignore=[400] if force else None,
                 ignore_existing=ignore_existing,
+                idempotent=idempotent,
             ),
             length=len(action["items"]),
         ) as bar:

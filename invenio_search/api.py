@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2015-2022 CERN.
 # SPDX-FileCopyrightText: 2022 TU Wien.
+# SPDX-FileCopyrightText: 2026 Graz University of Technology.
 # SPDX-License-Identifier: MIT
 
 """Search engine API."""
@@ -13,7 +14,7 @@ from .proxies import current_search_client
 from .utils import build_alias_name
 
 
-class DefaultFilter(object):
+class DefaultFilter:
     """Shortcut for defining default filters with query parser."""
 
     def __init__(self, query=None, query_parser=None):
@@ -83,7 +84,7 @@ class BaseRecordsSearch(dsl.Search):
         if min_score:
             kwargs["extra"].update(min_score=min_score)
 
-        super(BaseRecordsSearch, self).__init__(**kwargs)
+        super().__init__(**kwargs)
 
         default_filter = getattr(self.Meta, "default_filter", None)
         if default_filter:
@@ -157,9 +158,7 @@ class BaseRecordsSearch(dsl.Search):
     def _get_user_hash(self):
         """Calculate a digest based on request's User-Agent and IP address."""
         if request:
-            user_hash = "{ip}-{ua}".format(
-                ip=request.remote_addr, ua=self._get_user_agent()
-            )
+            user_hash = f"{request.remote_addr}-{self._get_user_agent()}"
             alg = hashlib.md5()
             alg.update(user_hash.encode("utf8"))
             return alg.hexdigest()
@@ -168,8 +167,6 @@ class BaseRecordsSearch(dsl.Search):
 
 class PrefixedIndexList(list):
     """Custom list type for avoiding double prefixing."""
-
-    pass
 
 
 class PrefixedSearchMixin:
@@ -188,6 +185,7 @@ class PrefixedSearchMixin:
                 index = _prefixed_index_list
             elif isinstance(index, str):
                 _splitted_index = index.strip().split(",")
+
                 if len(_splitted_index) > 1:
                     _prefix_index_list = [
                         build_alias_name(_index) for _index in _splitted_index
@@ -196,6 +194,7 @@ class PrefixedSearchMixin:
                 else:
                     index = build_alias_name(index)
                 _index_param = [_index_param]
+
             self._original_index = _index_param
 
         return index
@@ -207,7 +206,7 @@ class PrefixedSearchMixin:
         to copy over the search object. We override the method so we can
         copy the `_original_index` attribute.
         """
-        s = super(PrefixedSearchMixin, self)._clone()
+        s = super()._clone()
         s._original_index = self._original_index
         return s
 
@@ -228,7 +227,7 @@ class BaseRecordsSearchV2(dsl.Search):
         if min_score:
             kwargs["extra"].update(min_score=min_score)
 
-        super(BaseRecordsSearchV2, self).__init__(**kwargs)
+        super().__init__(**kwargs)
 
         if default_filter:
             # NOTE: https://github.com/elastic/elasticsearch/issues/21844
@@ -277,7 +276,7 @@ class RecordsSearch(PrefixedSearchMixin, BaseRecordsSearch):
         )
         kwargs.update({"index": _index})
 
-        super(RecordsSearch, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         if self._index:
             self._index = PrefixedIndexList(self._index)
 
@@ -294,7 +293,7 @@ class RecordsSearchV2(PrefixedSearchMixin, BaseRecordsSearchV2):
         _index = self.prefix_index(index=kwargs.get("index", "*"))
         kwargs.update({"index": _index})
 
-        super(RecordsSearchV2, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         if self._index:
             self._index = PrefixedIndexList(self._index)
 

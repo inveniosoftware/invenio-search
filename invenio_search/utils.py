@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2015-2022 CERN.
 # SPDX-FileCopyrightText: 2022 TU Wien.
+# SPDX-FileCopyrightText: 2026 Graz University of Technology.
 # SPDX-License-Identifier: MIT
 
 """Utility functions for search engine."""
@@ -49,7 +50,7 @@ def build_index_from_parts(*parts):
 
     :param parts: String values that will be joined by dashes ("-").
     """
-    return "-".join([part for part in parts if part])
+    return "-".join([str(part) for part in parts if part])
 
 
 def build_alias_name(index, prefix=None, app=None):

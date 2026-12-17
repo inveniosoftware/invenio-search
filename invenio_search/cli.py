@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2015-2025 CERN.
 # SPDX-FileCopyrightText: 2022 TU Wien.
-# SPDX-FileCopyrightText: 2025 Graz University of Technology.
+# SPDX-FileCopyrightText: 2025-2026 Graz University of Technology.
 # SPDX-License-Identifier: MIT
 
 """Click command-line interface for managing search indexes."""
@@ -80,9 +80,11 @@ def check():
 
 @index.command()
 @click.option("--force", is_flag=True, default=False)
+@click.option("--ignore-existing", is_flag=True, default=False)
+@click.option("--idempotent", is_flag=True, default=False)
 @with_appcontext
 @search_version_check
-def init(force):
+def init(force, ignore_existing, idempotent):
     """Initialize registered aliases and mappings."""
     actions = [
         {
@@ -118,7 +120,11 @@ def init(force):
 
         click.secho(action["title"] + "...", fg="green", bold=True, file=sys.stderr)
         with click.progressbar(
-            action["function"](ignore=[400] if force else None),
+            action["function"](
+                ignore=[400] if force else None,
+                ignore_existing=ignore_existing,
+                idempotent=idempotent,
+            ),
             length=len(action["items"]),
         ) as bar:
             for name, response in bar:
@@ -167,7 +173,9 @@ def create(index_name, body, force, verbose):
 
 @index.command()
 @click.argument("index_name")
-@click.option("--check/--no-check", is_flag=True, default=True)
+@click.option(
+    "--check/--no-check", is_flag=True, default=True, help="allows non additions too"
+)
 @with_appcontext
 @search_version_check
 def update(index_name, check=True):
@@ -199,14 +207,14 @@ def list_cmd(only_active, only_aliases, verbose):
                 new_rec_list = rec_list + [0 if len(d) - 1 == idx else 1]
                 _tree_print(d[key], new_rec_list, verbose)
             else:
-                leaf_txt = "{} -> {}".format(key, d[key]) if verbose else key
+                leaf_txt = f"{key} -> {d[key]}" if verbose else key
                 click.echo(leaf_txt)
 
     aliases = current_search.active_aliases if only_active else current_search.aliases
     active_aliases = current_search.active_aliases
 
     if only_aliases:
-        click.echo(json.dumps(list((aliases.keys())), indent=4))
+        click.echo(json.dumps(list(aliases.keys()), indent=4))
     else:
         # Mark active indices for printout
         aliases = {
